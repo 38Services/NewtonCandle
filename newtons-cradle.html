@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Newton's Cradle</title>
+<style>
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: radial-gradient(circle at 50% 30%, #1b2735 0%, #090a0f 100%);
+    overflow: hidden;
+    font-family: system-ui, sans-serif;
+  }
+  canvas { display: block; }
+  .hint {
+    position: fixed;
+    bottom: 16px;
+    left: 0;
+    right: 0;
+    text-align: center;
+    color: #8895a7;
+    font-size: 14px;
+    letter-spacing: 0.5px;
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="hint">Click and drag a ball, then release</div>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+const NUM = 5;          // number of balls
+const RADIUS = 28;      // ball radius
+const LENGTH = 260;     // pendulum length
+const GRAVITY = 0.45;   // gravity strength
+const DAMPING = 0.9995; // tiny energy loss
+
+let W, H, pivotY, startX;
+const balls = [];
+
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+  pivotY = H * 0.22;
+  const spacing = RADIUS * 2;
+  startX = W / 2 - spacing * (NUM - 1) / 2;
+  balls.forEach((b, i) => { b.pivotX = startX + i * spacing; });
+}
+window.addEventListener('resize', resize);
+
+for (let i = 0; i < NUM; i++) {
+  balls.push({ pivotX: 0, angle: 0, vel: 0, dragging: false });
+}
+resize();
+// Give the first ball an initial swing
+balls[0].angle = -0.9;
+
+function ballPos(b) {
+  return {
+    x: b.pivotX + Math.sin(b.angle) * LENGTH,
+    y: pivotY + Math.cos(b.angle) * LENGTH
+  };
+}
+
+// --- Physics ---
+function update() {
+  for (const b of balls) {
+    if (b.dragging) continue;
+    const acc = -GRAVITY / LENGTH * Math.sin(b.angle) * 60;
+    b.vel += acc;
+    b.vel *= DAMPING;
+    b.angle += b.vel;
+  }
+
+  // Collisions between adjacent balls (Newton's cradle behaviour)
+  for (let i = 0; i < NUM - 1; i++) {
+    const a = balls[i], b = balls[i + 1];
+    if (a.dragging || b.dragging) continue;
+    const pa = ballPos(a), pb = ballPos(b);
+    const dist = pb.x - pa.x;
+    if (dist < RADIUS * 2 - 0.5) {
+      // Approaching? swap velocities (equal mass elastic collision)
+      if (a.vel > b.vel) {
+        const tmp = a.vel;
+        a.vel = b.vel;
+        b.vel = tmp;
+        // separate slightly to avoid sticking
+        const overlap = (RADIUS * 2 - dist) / LENGTH / 2;
+        a.angle -= overlap;
+        b.angle += overlap;
+      }
+    }
+  }
+}
+
+// --- Rendering ---
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+
+  // Top support bar
+  ctx.fillStyle = '#3a4859';
+  ctx.fillRect(startX - 40, pivotY - 14, (NUM - 1) * RADIUS * 2 + 80, 14);
+
+  for (const b of balls) {
+    const p = ballPos(b);
+
+    // String
+    ctx.strokeStyle = 'rgba(200,210,225,0.5)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(b.pivotX, pivotY);
+    ctx.lineTo(p.x, p.y);
+    ctx.stroke();
+
+    // Ball with metallic gradient
+    const g = ctx.createRadialGradient(
+      p.x - RADIUS * 0.35, p.y - RADIUS * 0.35, RADIUS * 0.1,
+      p.x, p.y, RADIUS
+    );
+    g.addColorStop(0, '#ffffff');
+    g.addColorStop(0.3, '#c8d0db');
+    g.addColorStop(1, '#5a6678');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, RADIUS, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Pivot dot
+    ctx.fillStyle = '#2a3645';
+    ctx.beginPath();
+    ctx.arc(b.pivotX, pivotY, 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+loop();
+
+// --- Dragging interaction ---
+let dragged = null;
+function pointer(e) {
+  const t = e.touches ? e.touches[0] : e;
+  return { x: t.clientX, y: t.clientY };
+}
+
+canvas.addEventListener('pointerdown', e => {
+  const p = pointer(e);
+  for (const b of balls) {
+    const bp = ballPos(b);
+    if (Math.hypot(p.x - bp.x, p.y - bp.y) < RADIUS) {
+      dragged = b;
+      b.dragging = true;
+      b.vel = 0;
+      break;
+    }
+  }
+});
+
+canvas.addEventListener('pointermove', e => {
+  if (!dragged) return;
+  const p = pointer(e);
+  let a = Math.atan2(p.x - dragged.pivotX, p.y - pivotY);
+  // clamp swing
+  a = Math.max(-1.4, Math.min(1.4, a));
+  dragged.angle = a;
+});
+
+window.addEventListener('pointerup', () => {
+  if (dragged) {
+    dragged.dragging = false;
+    dragged.vel = 0;
+    dragged = null;
+  }
+});
+</script>
+</body>
+</html>
